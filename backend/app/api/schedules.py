@@ -5,6 +5,7 @@ from threading import Lock
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, status
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from ..chatkhu_client import ChatKHUClient
@@ -29,6 +30,17 @@ class ScheduleRequest(BaseModel):
 
 def create_app(extraction_service=None, repository=None):
     app = FastAPI(title="K-POP Schedule Hub API")
+    allowed_origins = ["http://127.0.0.1:5500"]
+    pages_origin = os.getenv("GITHUB_PAGES_ORIGIN", "").strip().rstrip("/")
+    if pages_origin and pages_origin != "*" and pages_origin.startswith("https://"):
+        allowed_origins.append(pages_origin)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=allowed_origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Content-Type"],
+    )
     client = ChatKHUClient(
         base_url=os.getenv("FACTCHAT_BASE_URL"),
         model=os.getenv("FACTCHAT_MODEL"),
