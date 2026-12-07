@@ -1,12 +1,14 @@
 """FastAPI endpoints for confirmation-ready schedule extraction."""
 
 import os
+from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, status
 from pydantic import BaseModel, Field
 
 from ..chatkhu_client import ChatKHUClient
 from ..extraction import ExtractionService
+from ..repository import DuplicateScheduleError, SQLiteScheduleRepository
 
 
 class ExtractionRequest(BaseModel):
@@ -14,13 +16,27 @@ class ExtractionRequest(BaseModel):
     source_url: str | None = None
 
 
-def create_app(extraction_service=None):
+class ScheduleRequest(BaseModel):
+    artist: str
+    title: str
+    date: str
+    time: str
+    category: str
+    application_deadline: str | None = None
+    confirmed: bool = False
+
+
+def create_app(extraction_service=None, repository=None):
     app = FastAPI(title="K-POP Schedule Hub API")
     client = ChatKHUClient(
         base_url=os.getenv("FACTCHAT_BASE_URL"),
         model=os.getenv("FACTCHAT_MODEL"),
     )
     service = extraction_service or ExtractionService(client)
+    database_path = Path(os.getenv("SCHEDULE_DB_PATH", "data/schedules.sqlite3"))
+    database_path.parent.mkdir(parents=True, exist_ok=True)
+    schedule_repository = repository or SQLiteScheduleRepository(database_path)
+    schedule_repository.initialize()
 
     @app.get("/health")
     def health():
@@ -45,5 +61,28 @@ def create_app(extraction_service=None):
             "schedules": schedules,
             "saved": False,
         }
+
+    @app.get("/api/schedules")
+    def list_schedules():
+        return schedule_repository.list_schedules()
+
+    @app.post("/api/schedules", status_code=status.HTTP_201_CREATED)
+    def save_schedule(request: ScheduleRequest):
+        if not request.confirmed:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="explicit confirmation is required before saving",
+            )
+
+        schedule = request.model_dump(exclude={"confirmed"})
+        from ..validation import validate_schedule
+
+        if not validate_schedule(schedule):
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="invalid schedule")
+        try:
+            schedule_repository.save_confirmed(schedule, confirmed=True)
+        except DuplicateScheduleError as exc:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        return {"saved": True, "schedule": schedule}
 
     return app
