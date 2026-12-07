@@ -1,6 +1,7 @@
 """FastAPI endpoints for confirmation-ready schedule extraction."""
 
 import os
+from threading import Lock
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, status
@@ -37,6 +38,14 @@ def create_app(extraction_service=None, repository=None):
     database_path.parent.mkdir(parents=True, exist_ok=True)
     schedule_repository = repository or SQLiteScheduleRepository(database_path)
     schedule_repository.initialize()
+    metric_names = ("llm_calls", "llm_failures", "discarded_items", "fallback_count")
+    metrics = {name: 0 for name in metric_names}
+    metrics_lock = Lock()
+
+    def record_metrics(extraction_metrics):
+        with metrics_lock:
+            for name in metric_names:
+                metrics[name] += int(extraction_metrics.get(name, 0))
 
     @app.get("/health")
     def health():
@@ -52,6 +61,7 @@ def create_app(extraction_service=None, repository=None):
             api_key=client.api_key,
             existing_schedules=[],
         )
+        record_metrics(result.get("metrics", {}))
         schedules = [
             {**schedule, "timezone": "Asia/Seoul"}
             for schedule in result["schedules"]
@@ -61,6 +71,11 @@ def create_app(extraction_service=None, repository=None):
             "schedules": schedules,
             "saved": False,
         }
+
+    @app.get("/api/metrics")
+    def get_metrics():
+        with metrics_lock:
+            return {name: metrics[name] for name in metric_names}
 
     @app.get("/api/schedules")
     def list_schedules():
