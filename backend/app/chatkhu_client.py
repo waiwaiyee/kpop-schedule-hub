@@ -40,7 +40,16 @@ class ChatKHUClient:
         payload = {
             "model": self.model,
             "messages": [
-                {"role": "system", "content": "Return only the requested structured schedule JSON."},
+                {
+                    "role": "system",
+                    "content": (
+                        "Extract schedules from the announcement. Return only valid JSON with this exact top-level "
+                        "shape: {\"schedules\":[{\"artist\":\"string\",\"title\":\"string\","
+                        "\"date\":\"YYYY-MM-DD\",\"time\":\"HH:MM\",\"category\":\"comeback|concert|"
+                        "fanmeeting|musicshow\",\"application_deadline\":\"ISO-8601 datetime or null\"}]} . "
+                        "Do not invent missing or ambiguous values; return an empty schedules array instead."
+                    ),
+                },
                 {"role": "user", "content": announcement},
             ],
         }

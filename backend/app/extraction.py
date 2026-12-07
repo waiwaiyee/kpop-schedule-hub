@@ -1,6 +1,7 @@
 """Offline-friendly announcement extraction orchestration."""
 
 import json
+import logging
 import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -9,6 +10,7 @@ from .duplicate_detection import is_duplicate
 from .validation import validate_schedule
 
 KST = ZoneInfo("Asia/Seoul")
+logger = logging.getLogger(__name__)
 
 
 class ExtractionService:
@@ -56,10 +58,12 @@ class ExtractionService:
                 parsed = self._parse_json_response(response)
                 if parsed is not None:
                     return parsed, "llm"
-            except (TimeoutError, OSError, RuntimeError):
+            except (TimeoutError, OSError, RuntimeError) as exc:
                 metrics["llm_failures"] += 1
+                logger.warning("LLM extraction failure: %s", type(exc).__name__)
                 return None, "fallback"
             metrics["llm_failures"] += 1
+            logger.warning("LLM extraction failure: invalid JSON or response schema")
         return None, "fallback"
 
     @staticmethod
