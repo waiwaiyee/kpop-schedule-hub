@@ -34,6 +34,7 @@ class ExtractionService:
 
         schedules = self._filter_valid(raw_schedules, existing_schedules, metrics)
         if not schedules and method == "llm":
+            logger.warning("LLM returned no valid schedules; using fallback")
             raw_schedules, method = self._run_fallback(announcement, metrics)
             schedules = self._filter_valid(raw_schedules, existing_schedules, metrics)
 
@@ -79,7 +80,7 @@ class ExtractionService:
         metrics["fallback_count"] += 1
         if self.fallback_parser is not None:
             return self.fallback_parser.parse(announcement) or [], "fallback"
-        return self._parse_korean_announcement(announcement), "fallback"
+        return self._parse_announcement(announcement), "fallback"
 
     @staticmethod
     def _filter_valid(items, existing_schedules, metrics):
@@ -124,3 +125,41 @@ class ExtractionService:
             return []
         category = {"컴백": "comeback", "콘서트": "concert", "팬미팅": "fanmeeting", "음악방송": "musicshow"}[category_match.group(1)]
         return [{"artist": artist_match.group(1).strip(), "title": category_match.group(1), "date": f"{year:04d}-{month:02d}-{day:02d}", "time": f"{hour:02d}:{minute:02d}", "category": category, "application_deadline": None}]
+
+    @staticmethod
+    def _parse_announcement(announcement):
+        korean_schedule = ExtractionService._parse_korean_announcement(announcement)
+        if korean_schedule:
+            return korean_schedule
+
+        date_match = re.search(r"(\d{4})[./-](\d{1,2})[./-](\d{1,2})", announcement)
+        time_match = re.search(r"(\d{1,2})(?::(\d{2}))?\s*(AM|PM)(?:\s*\(KST\))?", announcement, re.IGNORECASE)
+        if not (date_match and time_match):
+            return []
+        year, month, day = map(int, date_match.groups())
+        hour = int(time_match.group(1)) % 12 + (12 if time_match.group(3).upper() == "PM" else 0)
+        minute = int(time_match.group(2) or 0)
+        try:
+            datetime(year, month, day, hour, minute)
+        except ValueError:
+            return []
+        lines = [line.strip() for line in announcement.splitlines() if line.strip()]
+        first_line = lines[0] if lines else announcement.strip()
+        artist_match = re.match(r"([A-Za-z][A-Za-z0-9_-]*)\b", first_line)
+        if not artist_match:
+            return []
+        lower_text = announcement.casefold()
+        if any(term in lower_text for term in ("season's greetings", "season’s greetings", "merchandise", "merch", "sale start", "goods")):
+            category = "merchandise"
+        elif "concert" in lower_text:
+            category = "concert"
+        elif "fan meeting" in lower_text or "fanmeeting" in lower_text:
+            category = "fanmeeting"
+        elif "music show" in lower_text:
+            category = "musicshow"
+        elif "comeback" in lower_text or "album release" in lower_text:
+            category = "comeback"
+        else:
+            return []
+        title = " — ".join(lines[:2]) if len(lines) > 1 else first_line
+        return [{"artist": artist_match.group(1), "title": title, "date": f"{year:04d}-{month:02d}-{day:02d}", "time": f"{hour:02d}:{minute:02d}", "category": category, "application_deadline": None}]

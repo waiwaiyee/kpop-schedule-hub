@@ -46,8 +46,10 @@ class ChatKHUClient:
                         "Extract schedules from the announcement. Return only valid JSON with this exact top-level "
                         "shape: {\"schedules\":[{\"artist\":\"string\",\"title\":\"string\","
                         "\"date\":\"YYYY-MM-DD\",\"time\":\"HH:MM\",\"category\":\"comeback|concert|"
-                        "fanmeeting|musicshow\",\"application_deadline\":\"ISO-8601 datetime or null\"}]} . "
-                        "Do not invent missing or ambiguous values; return an empty schedules array instead."
+                        "fanmeeting|musicshow|merchandise\",\"application_deadline\":\"ISO-8601 datetime or null\"}]} . "
+                        "Understand Korean, English, and mixed-language K-pop announcements. Merchandise and Season's "
+                        "Greetings sales use category merchandise. Distinguish a product title year from the actual "
+                        "event or sale date. Do not invent missing or ambiguous values; return an empty schedules array instead."
                     ),
                 },
                 {"role": "user", "content": announcement},

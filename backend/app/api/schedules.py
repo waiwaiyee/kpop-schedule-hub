@@ -28,7 +28,7 @@ class ScheduleRequest(BaseModel):
     confirmed: bool = False
 
 
-def create_app(extraction_service=None, repository=None):
+def create_app(extraction_service=None, repository=None, llm_client=None):
     app = FastAPI(title="K-POP Schedule Hub API")
     allowed_origins = ["http://127.0.0.1:5500"]
     pages_origin = os.getenv("GITHUB_PAGES_ORIGIN", "").strip().rstrip("/")
@@ -41,7 +41,7 @@ def create_app(extraction_service=None, repository=None):
         allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["Content-Type"],
     )
-    client = ChatKHUClient(
+    client = llm_client or ChatKHUClient(
         base_url=os.getenv("FACTCHAT_BASE_URL"),
         model=os.getenv("FACTCHAT_MODEL"),
     )

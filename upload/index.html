@@ -24,8 +24,9 @@
         <a class="nav-item" href="#artists" data-section="artists"><span>♧</span> My artists</a>
       </nav>
       <div class="sidebar-note"><span class="sparkle">✦</span><strong>Stay in the loop.</strong><p>Never miss a beat, comeback, or encore.</p></div>
-      <div class="sidebar-footer">Made for the fandom<br><span>♡ Always cheering</span></div>
+      <div class="sidebar-footer">Made for the fandom 💜 | K-POP SCHEDULE HUB v1.1<br><span>♡ Always cheering</span></div>
     </aside>
+    
 
     <main class="main-content">
       <header class="topbar">
@@ -40,6 +41,14 @@
           <div class="stat-card"><span class="stat-icon purple">◷</span><div><p>Total events</p><strong id="totalEvents">0</strong><small>on your radar</small></div></div>
           <div class="stat-card"><span class="stat-icon pink">♧</span><div><p>Following</p><strong id="totalArtists">0</strong><small>favorite artists</small></div></div>
         </div>
+        <section class="ai-panel" aria-labelledby="aiPanelTitle">
+          <div class="ai-panel-heading"><div><p class="eyebrow">SMART IMPORT</p><h2 id="aiPanelTitle">Turn an announcement into a schedule</h2><p class="ai-help">Paste a Korean announcement to draft events for your review. Nothing is saved until you confirm.</p></div><span class="ai-sparkle">✦</span></div>
+          <textarea id="aiAnnouncement" rows="4" maxlength="5000" placeholder="예: PLAVE 컴백은 2026년 12월 24일 오후 8시에 공개됩니다." aria-label="K-pop announcement"></textarea>
+          <div class="ai-actions"><button class="primary-button" id="aiExtractBtn" type="button">✦ Extract with AI</button><span class="ai-status" id="aiError" role="status" aria-live="polite"></span></div>
+          <div id="aiPreview" class="ai-preview" aria-live="polite"></div>
+          <div class="ai-footer"><span id="aiMethod"></span><span id="aiMetrics"></span></div>
+          <button class="primary-button full ai-confirm" id="aiConfirmBtn" type="button" disabled>Confirm and save schedules <span>→</span></button>
+        </section>
         <div class="content-heading"><div><p class="eyebrow">YOUR LINEUP</p><h2>Upcoming events</h2></div><button class="text-button" data-route="events">View all <span>→</span></button></div>
         <div id="upcomingEvents" class="event-grid"></div>
         <div class="content-heading artists-heading"><div><p class="eyebrow">YOUR FAVES</p><h2>Favorite artists</h2></div><button class="text-button" data-route="artists">Manage <span>→</span></button></div>
@@ -55,6 +64,9 @@
   </div>
 
   <div class="modal-backdrop" id="modalBackdrop" hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><button class="modal-close" id="modalClose" aria-label="Close dialog">×</button><p class="eyebrow" id="modalEyebrow">ADD TO YOUR HUB</p><h2 id="modalTitle">Add an event</h2><form id="modalForm"><div id="eventFields"><label>Artist name<input name="artist" required maxlength="50" placeholder="e.g. NewJeans" /></label><label>Event title<input name="title" required maxlength="80" placeholder="e.g. 3rd EP — Blue Hour" /></label><div class="form-row"><label>Date<input type="date" name="date" required /></label><label>Time<input type="time" name="time" required /></label></div><label>Category<select name="category" required><option value="comeback">Comeback</option><option value="concert">Concert</option><option value="fanmeeting">Fan meeting</option><option value="musicshow">Music show</option></select></label></div><div id="artistFields" hidden><label>Artist name<input name="artistName" required maxlength="50" placeholder="e.g. PLAVE" /></label><label>Fandom name<textarea name="artistNote" maxlength="100" placeholder="e.g. PLLI"></textarea></label></div><p class="form-error" id="formError" role="alert"></p><button class="primary-button full" type="submit">Save to my hub <span>→</span></button></form></div></div>
+  <script>
+    window.KPOP_API_BASE_URL = window.KPOP_API_BASE_URL || ((location.hostname === '127.0.0.1' || location.hostname === 'localhost') && location.port === '5500' ? 'http://127.0.0.1:8000' : '');
+  </script>
   <script src="app.js"></script>
 </body>
 </html>
