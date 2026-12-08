@@ -4,9 +4,73 @@ This document records the professor-required real LLM verification. The normal p
 
 ## Evaluation status
 
-**Status:** Pending final evidence entry.
+**Status:** Phase 1 verified locally; production deployment evidence remains pending.
 
-No real-production evaluation result, screenshot, or deployment result is fabricated here.
+No production deployment or rollback result is recorded here. The following local Phase 1 results were verified manually.
+
+## Verified Phase 1 results
+
+### Offline test suite
+
+- Pytest: **109 passed, 4 warnings in 2.14s**.
+
+### Backend health
+
+| Field | Verified value |
+| --- | --- |
+| Health status | `ok` |
+| Database status | `ok` |
+| Version | `local` |
+
+### Real LLM extraction
+
+| Field | Verified value |
+| --- | --- |
+| Provider | FactChat |
+| Model | `gpt-5.6-luna` |
+| Real LLM extraction | Successful |
+| Extraction method | `llm` |
+| Requires confirmation | `true` |
+| Manual entry required | `false` |
+| Timezone | `Asia/Seoul` |
+| Artist | PLAVE |
+| Date | `2026-12-24` |
+| Time | `20:00` |
+| Category | `comeback` |
+| Confirmation and save | Successful |
+| Database retrieval | Successful |
+
+### Metrics
+
+| Metric | Initial | Final | Delta |
+| --- | ---: | ---: | ---: |
+| LLM calls | 0 | 1 | +1 |
+| LLM failures | 0 | 0 | 0 |
+| Discarded items | 0 | 0 | 0 |
+| Fallback executions | 0 | 0 | 0 |
+
+### Known limitation
+
+The Korean title encoding appeared corrupted in Windows PowerShell. The root cause remains unverified. This limitation was recorded without investigation or code changes.
+
+## Previously verified Docker evidence
+
+The following results were recovered from a previous verification session. They apply to the Docker image and Dockerfile used during that session and are not presented as fresh verification of the latest hardened Dockerfile.
+
+| Check | Previously verified result |
+| --- | --- |
+| Docker image build | Successful |
+| Container startup | Successful |
+| Container health | Healthy |
+| `/health` status | `ok` |
+| `/health` database status | `ok` |
+| `/health` version | `local` |
+| SQLite volume persistence | Verified |
+| Schedule count before container recreation | 2 |
+| Schedule count after container recreation | 2 |
+| Regression tests at that time | 89 passed, 1 warning |
+
+Fresh verification of the latest hardened Dockerfile remains unrecorded. The previous persistence evidence is retained and was not repeated.
 
 ## Secure procedure
 
@@ -35,20 +99,20 @@ Complete this table only from an actual authorized run:
 
 | Metric | Value | Evidence source | Status |
 | --- | ---: | --- | --- |
-| LLM calls | Pending | /api/metrics or extraction response | Pending |
-| LLM failures | Pending | /api/metrics or extraction response | Pending |
-| Discarded items | Pending | extraction response/metrics | Pending |
-| Fallback executions | Pending | /api/metrics or extraction response | Pending |
+| LLM calls | 1 | `/api/metrics` | Verified |
+| LLM failures | 0 | `/api/metrics` | Verified |
+| Discarded items | 0 | `/api/metrics` | Verified |
+| Fallback executions | 0 | `/api/metrics` | Verified |
 
 Also record, without secrets:
 
-- Evaluation date/time and timezone: Pending.
-- Announcement language/category: Pending.
-- Expected artist/date/time/timezone: Pending.
-- Observed artist/date/time/timezone: Pending.
-- Extraction method: Pending.
-- Whether confirmation was required before saving: Pending.
-- Safe model/base URL identifiers: Pending.
+- Evaluation date/time and timezone: Local Phase 1 run; timezone `Asia/Seoul`.
+- Announcement language/category: Korean / `comeback`.
+- Expected artist/date/time/timezone: PLAVE / `2026-12-24 20:00` / `Asia/Seoul`.
+- Observed artist/date/time/timezone: PLAVE / `2026-12-24 20:00` / `Asia/Seoul`.
+- Extraction method: `llm`.
+- Whether confirmation was required before saving: Yes; save succeeded after confirmation.
+- Safe model/base URL identifiers: FactChat / `gpt-5.6-luna`.
 
 ## Offline regression evidence
 
