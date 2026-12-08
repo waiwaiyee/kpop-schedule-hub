@@ -31,7 +31,7 @@ def test_runner_rollback_is_isolated_and_preserves_evaluation_volume():
 
 
 def test_runner_verification_does_not_require_ssh_deployment_secrets():
-    verify_job = WORKFLOW.split("  verify-container:", 1)[1]
+    verify_job = WORKFLOW.split("  verify-container:", 1)[1].split("\n  deploy:", 1)[0]
     assert "DEPLOY_HOST" not in verify_job
     assert "DEPLOY_SSH_KEY" not in verify_job
     assert "DEPLOY_RUNTIME_ENV_B64" not in verify_job
