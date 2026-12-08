@@ -4,6 +4,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      production_deploy:
+        description: "Run optional SSH production deployment after runner verification"
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -50,8 +56,70 @@ jobs:
           push: true
           tags: ${{ env.IMAGE }}
 
+  verify-container:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: ${{ env.IMAGE }}
+      VERSION: ${{ github.sha }}
+      CONTAINER: kpop-schedule-hub-hw6-eval
+      PREVIOUS: kpop-schedule-hub-hw6-previous
+      VOLUME: kpop-schedule-hub-hw6-eval-data
+    steps:
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Run candidate container and verify health, database, and SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker volume create "$VOLUME"
+          docker pull "$IMAGE"
+          docker run -d --name "$CONTAINER" -p 127.0.0.1:18000:8000 \
+            -v "$VOLUME:/data" -e "GIT_COMMIT_SHA=$VERSION" "$IMAGE"
+          trap 'docker rm -f "$CONTAINER" "$PREVIOUS" >/dev/null 2>&1 || true; docker volume rm "$VOLUME" >/dev/null 2>&1 || true' EXIT
+          for attempt in {1..20}; do
+            health=$(curl --fail --silent http://127.0.0.1:18000/health) && break || sleep 3
+          done
+          echo "$health"
+          echo "$health" | grep -F '"status":"ok"'
+          echo "$health" | grep -F '"database":"ok"'
+          echo "$health" | grep -F "\"version\":\"$VERSION\""
+      - name: Verify isolated rollback and persistent data restoration
+        shell: bash
+        run: |
+          set -euo pipefail
+          previous_version="previous-$VERSION"
+          docker rm -f "$PREVIOUS" >/dev/null 2>&1 || true
+          docker stop "$CONTAINER"
+          docker rename "$CONTAINER" "$PREVIOUS"
+          docker run -d --name "$CONTAINER" -p 127.0.0.1:18000:8000 \
+            -v "$VOLUME:/data" -e "GIT_COMMIT_SHA=$VERSION" "$IMAGE"
+          for attempt in {1..20}; do
+            curl --fail --silent http://127.0.0.1:18000/health >/dev/null && break || sleep 3
+          done
+          curl --fail --silent -X POST http://127.0.0.1:18000/api/schedules \
+            -H 'Content-Type: application/json' \
+            -d '{"artist":"HW6 rollback","title":"Persistent evidence","date":"2026-12-24","time":"20:00","category":"comeback","confirmed":true}'
+          docker rm -f "$CONTAINER"
+          docker rename "$PREVIOUS" "$CONTAINER"
+          docker start "$CONTAINER"
+          for attempt in {1..20}; do
+            curl --fail --silent http://127.0.0.1:18000/health >/dev/null && break || sleep 3
+          done
+          health=$(curl --fail --silent http://127.0.0.1:18000/health)
+          echo "$health"
+          echo "$health" | grep -F '"status":"ok"'
+          echo "$health" | grep -F '"database":"ok"'
+          schedules=$(curl --fail --silent http://127.0.0.1:18000/api/schedules)
+          echo "$schedules"
+          echo "$schedules" | grep -F 'HW6 rollback'
+
   deploy:
     needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.production_deploy == true
     runs-on: ubuntu-latest
     environment: production
     steps:
