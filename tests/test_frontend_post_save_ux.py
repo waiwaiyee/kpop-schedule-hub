@@ -1,11 +1,15 @@
 from pathlib import Path
+import re
 
 
 APP_JS = (Path(__file__).parents[1] / "app.js").read_text(encoding="utf-8")
 
 
 def test_successful_ai_save_clears_announcement_and_preview_state():
-    assert "$('#aiAnnouncement').value=''" in APP_JS
+    assert re.search(
+        r"(?:\$\('#aiAnnouncement'\)|document\.getElementById\('aiAnnouncement'\))\.value\s*=\s*''",
+        APP_JS,
+    )
     assert "aiDrafts=[]" in APP_JS
     assert "aiRequiresConfirmation=false" in APP_JS
     assert "renderAiPreview()" in APP_JS
@@ -23,4 +27,7 @@ def test_save_failure_does_not_clear_announcement_or_unsaved_drafts():
     failure_position = confirmation_flow.index("catch(error)")
 
     assert success_clear_position < failure_position
-    assert "$('#aiAnnouncement').value=''" in confirmation_flow
+    assert re.search(
+        r"(?:\$\('#aiAnnouncement'\)|document\.getElementById\('aiAnnouncement'\))\.value\s*=\s*''",
+        confirmation_flow,
+    )
