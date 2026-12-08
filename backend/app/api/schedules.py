@@ -61,8 +61,14 @@ def create_app(extraction_service=None, repository=None, llm_client=None):
 
     @app.get("/health")
     def health():
+        try:
+            schedule_repository.list_schedules()
+            database_status = "ok"
+        except Exception:
+            database_status = "unavailable"
         return {
             "status": "ok",
+            "database": database_status,
             "version": os.getenv("GIT_COMMIT_SHA") or os.getenv("APP_VERSION") or "development",
         }
 
