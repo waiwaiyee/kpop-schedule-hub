@@ -1,10 +1,11 @@
 """FastAPI endpoints for confirmation-ready schedule extraction."""
 
 import os
+import hmac
 from threading import Lock
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, status
+from fastapi import FastAPI, Header, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -30,6 +31,14 @@ class ScheduleRequest(BaseModel):
 
 def create_app(extraction_service=None, repository=None, llm_client=None):
     app = FastAPI(title="K-POP Schedule Hub API")
+    require_auth = os.getenv("KPOP_REQUIRE_AUTH", "false").strip().lower() == "true"
+    auth_token = os.getenv("KPOP_API_AUTH_TOKEN")
+    if require_auth and not auth_token:
+        raise RuntimeError("authentication token is required in production mode")
+    max_announcement_length = int(os.getenv("KPOP_MAX_ANNOUNCEMENT_LENGTH", "5000"))
+    extraction_rate_limit = int(os.getenv("KPOP_AI_RATE_LIMIT", "30"))
+    extraction_count = 0
+    extraction_lock = Lock()
     allowed_origins = ["http://127.0.0.1:5500"]
     pages_origin = os.getenv("GITHUB_PAGES_ORIGIN", "").strip().rstrip("/")
     if pages_origin and pages_origin != "*" and pages_origin.startswith("https://"):
@@ -59,6 +68,13 @@ def create_app(extraction_service=None, repository=None, llm_client=None):
             for name in metric_names:
                 metrics[name] += int(extraction_metrics.get(name, 0))
 
+    def require_api_auth(authorization):
+        if not require_auth:
+            return
+        expected = f"Bearer {auth_token}"
+        if not authorization or not hmac.compare_digest(authorization, expected):
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="authentication required")
+
     @app.get("/health")
     def health():
         try:
@@ -73,7 +89,15 @@ def create_app(extraction_service=None, repository=None, llm_client=None):
         }
 
     @app.post("/api/schedules/extract")
-    def extract_schedule(request: ExtractionRequest):
+    def extract_schedule(request: ExtractionRequest, authorization: str | None = Header(default=None)):
+        require_api_auth(authorization)
+        if len(request.announcement) > max_announcement_length:
+            raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="announcement is too large")
+        nonlocal extraction_count
+        with extraction_lock:
+            if extraction_count >= extraction_rate_limit:
+                raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="extraction rate limit exceeded")
+            extraction_count += 1
         result = service.extract(
             request.announcement,
             api_key=client.api_key,
@@ -91,16 +115,19 @@ def create_app(extraction_service=None, repository=None, llm_client=None):
         }
 
     @app.get("/api/metrics")
-    def get_metrics():
+    def get_metrics(authorization: str | None = Header(default=None)):
+        require_api_auth(authorization)
         with metrics_lock:
             return {name: metrics[name] for name in metric_names}
 
     @app.get("/api/schedules")
-    def list_schedules():
+    def list_schedules(authorization: str | None = Header(default=None)):
+        require_api_auth(authorization)
         return schedule_repository.list_schedules()
 
     @app.post("/api/schedules", status_code=status.HTTP_201_CREATED)
-    def save_schedule(request: ScheduleRequest):
+    def save_schedule(request: ScheduleRequest, authorization: str | None = Header(default=None)):
+        require_api_auth(authorization)
         if not request.confirmed:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
