@@ -74,6 +74,23 @@ Fresh verification of the latest hardened Dockerfile remains unrecorded. The pre
 
 The runner-based verification path is documented separately as temporary CI execution; it is not a substitute for persistent production hosting.
 
+## Verified runner-based Docker workflow
+
+| Field | Verified value |
+| --- | --- |
+| Workflow | Build and Push Docker Image #8 |
+| Run ID | `48139485142` |
+| Commit | `b556c11` |
+| Overall status | Success |
+| `test` job | Passed |
+| `build` job | Passed |
+| `verify-container` job | Passed |
+| Production deploy | Intentionally skipped |
+| Duration | 1 minute 23 seconds |
+| Workflow URL | https://github.com/waiwaiyee/kpop-schedule-hub/actions/runs/48139485142 |
+
+The GitHub-hosted runner started the immutable image, verified container health, database status, and exact commit SHA, then completed isolated rollback and persistent-data verification. This runner deployment is temporary CI execution only; it is not persistent production hosting and does not provide a permanent public service.
+
 ## Verified GitHub and Pull Request evidence
 
 The following repository and CI results were verified from GitHub screenshots and are recorded as external evidence:
