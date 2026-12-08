@@ -78,7 +78,6 @@ jobs:
           docker pull "$IMAGE"
           docker run -d --name "$CONTAINER" -p 127.0.0.1:18000:8000 \
             -v "$VOLUME:/data" -e "GIT_COMMIT_SHA=$VERSION" "$IMAGE"
-          trap 'docker rm -f "$CONTAINER" "$PREVIOUS" >/dev/null 2>&1 || true; docker volume rm "$VOLUME" >/dev/null 2>&1 || true' EXIT
           for attempt in {1..20}; do
             health=$(curl --fail --silent http://127.0.0.1:18000/health) && break || sleep 3
           done
@@ -115,6 +114,13 @@ jobs:
           schedules=$(curl --fail --silent http://127.0.0.1:18000/api/schedules)
           echo "$schedules"
           echo "$schedules" | grep -F 'HW6 rollback'
+
+      - name: Cleanup isolated verification resources
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          docker rm -f "$CONTAINER" "$PREVIOUS" >/dev/null 2>&1 || true
+          docker volume rm "$VOLUME" >/dev/null 2>&1 || true
 
   deploy:
     needs: build
