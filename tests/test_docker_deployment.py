@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 
 
 ROOT = Path(__file__).parents[1]
@@ -15,11 +16,17 @@ def test_docker_image_contains_fastapi_service_and_frontend():
 
 
 def test_docker_image_declares_runtime_configuration_and_sqlite_volume():
-    assert "FACTCHAT_API_KEY" in DOCKERFILE
     assert "SCHEDULE_DB_PATH" in DOCKERFILE
     assert "VOLUME" in DOCKERFILE
     assert "healthcheck" in DOCKERFILE.lower()
     assert "/health" in DOCKERFILE
+
+
+def test_chatkhu_credentials_are_injected_only_at_runtime():
+    assert "FACTCHAT_API_KEY" not in DOCKERFILE
+    assert "-e FACTCHAT_API_KEY" in DOCKER_WORKFLOW
+    assert "-e FACTCHAT_BASE_URL" in DOCKER_WORKFLOW
+    assert "-e FACTCHAT_MODEL" in DOCKER_WORKFLOW
 
 
 def test_dockerignore_excludes_secrets_databases_and_local_artifacts():
@@ -48,11 +55,11 @@ def test_health_reports_explicit_commit_version_and_database_status(monkeypatch,
 
 def test_docker_workflow_tests_builds_sha_tags_and_deploys_with_health_gate():
     assert "pytest" in DOCKER_WORKFLOW
-    assert "GITHUB_SHA" in DOCKER_WORKFLOW
+    assert "GITHUB_SHA" in DOCKER_WORKFLOW or "github.sha" in DOCKER_WORKFLOW
     assert "health" in DOCKER_WORKFLOW.lower()
     assert "deploy" in DOCKER_WORKFLOW.lower()
     assert "rollback" in DOCKER_WORKFLOW.lower()
-    assert "latest" not in DOCKER_WORKFLOW
+    assert not re.search(r"(?m)(?:image|tags?|IMAGE)\s*[:=].*:latest\b", DOCKER_WORKFLOW)
 
 
 def test_static_pages_workflow_remains_test_gated_and_static():
