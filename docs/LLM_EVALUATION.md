@@ -91,6 +91,24 @@ The runner-based verification path is documented separately as temporary CI exec
 
 The GitHub-hosted runner started the immutable image, verified container health, database status, and exact commit SHA, then completed isolated rollback and persistent-data verification. This runner deployment is temporary CI execution only; it is not persistent production hosting and does not provide a permanent public service.
 
+## Verified failed-test gating evidence
+
+| Field | Verified value |
+| --- | --- |
+| Workflow | Docker workflow #9 |
+| Run ID | `48142738836` |
+| Commit | `2889a78` |
+| Branch | `evidence/hw6-test-gating` |
+| Duration | 24 seconds |
+| `test` job | Failed intentionally |
+| `build` job | Skipped |
+| `verify-container` job | Skipped |
+| `deploy` job | Skipped |
+| `production_deploy` | `false` |
+| Workflow URL | https://github.com/waiwaiyee/kpop-schedule-hub/actions/runs/48142738836 |
+
+This controlled run demonstrates that a failing test blocks Docker build, runner verification, and deployment. The deliberately failing test exists only on the temporary evidence branch and is absent from `feature/hw6-ai-schedule`.
+
 ## Verified GitHub and Pull Request evidence
 
 The following repository and CI results were verified from GitHub screenshots and are recorded as external evidence:

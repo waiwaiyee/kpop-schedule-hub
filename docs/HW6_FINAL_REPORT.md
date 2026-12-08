@@ -70,9 +70,22 @@ Verified successful run:
 
 The runner verification started the image, checked `/health.status == ok`, `/health.database == ok`, and exact SHA version matching, then verified isolated rollback and restored persistent schedule data. This is temporary GitHub-hosted runner execution, not persistent production hosting.
 
-### Blocked-test evidence status
+### Controlled blocked-test evidence
 
-The previously observed Docker workflow failure with zero jobs does not demonstrate test gating because no test job ran and no downstream job was shown as skipped. A valid blocked-workflow screenshot must show `test` failed with `build` and `verify-container` skipped. Do not claim the zero-job failure as blocked-test evidence.
+Workflow #9 provides the controlled gating demonstration:
+
+- Run ID: `48142738836`
+- Commit: `2889a78`
+- Branch: `evidence/hw6-test-gating`
+- Duration: 24 seconds
+- `test`: failed intentionally
+- `build`: skipped
+- `verify-container`: skipped
+- `deploy`: skipped
+- `production_deploy`: `false`
+- Evidence: https://github.com/waiwaiyee/kpop-schedule-hub/actions/runs/48142738836
+
+This proves that failing tests block Docker build, runner verification, and deployment. The deliberately failing test was confined to the temporary evidence branch and is absent from `feature/hw6-ai-schedule`. The earlier zero-job workflow failure is not used as gating evidence.
 
 ## Submission status
 
