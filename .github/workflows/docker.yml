@@ -1,31 +1,173 @@
-
-name: Build and Push Docker Image
+name: Test, Build, Deploy, and Verify Docker Image
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      production_deploy:
+        description: "Run optional SSH production deployment after runner verification"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deployment
+  cancel-in-progress: false
+
+env:
+  IMAGE: waiwaiyee/kpop-schedule-hub:${{ github.sha }}
 
 jobs:
-  docker-build-push:
+  test:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run complete regression suite
+        run: |
+          python -m pip install -r requirements.txt pytest
+          pytest -q
 
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
-
       - name: Log in to Docker Hub
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Build and push Docker image
+      - name: Build and push immutable SHA image
         uses: docker/build-push-action@v6
         with:
           context: .
           push: true
-          tags: waiwaiyee/kpop-schedule-hub:latest
+          tags: ${{ env.IMAGE }}
+
+  verify-container:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ github.sha }}
+      CONTAINER: kpop-schedule-hub-hw6-eval
+      PREVIOUS: kpop-schedule-hub-hw6-previous
+      VOLUME: kpop-schedule-hub-hw6-eval-data
+    steps:
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Run candidate container and verify health, database, and SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker volume create "$VOLUME"
+          docker pull "$IMAGE"
+          docker run -d --name "$CONTAINER" -p 127.0.0.1:18000:8000 \
+            -v "$VOLUME:/data" -e "GIT_COMMIT_SHA=$VERSION" "$IMAGE"
+          for attempt in {1..20}; do
+            health=$(curl --fail --silent http://127.0.0.1:18000/health) && break || sleep 3
+          done
+          echo "$health"
+          echo "$health" | grep -F '"status":"ok"'
+          echo "$health" | grep -F '"database":"ok"'
+          echo "$health" | grep -F "\"version\":\"$VERSION\""
+      - name: Verify isolated rollback and persistent data restoration
+        shell: bash
+        run: |
+          set -euo pipefail
+          previous_version="previous-$VERSION"
+          docker rm -f "$PREVIOUS" >/dev/null 2>&1 || true
+          docker stop "$CONTAINER"
+          docker rename "$CONTAINER" "$PREVIOUS"
+          docker run -d --name "$CONTAINER" -p 127.0.0.1:18000:8000 \
+            -v "$VOLUME:/data" -e "GIT_COMMIT_SHA=$VERSION" "$IMAGE"
+          for attempt in {1..20}; do
+            curl --fail --silent http://127.0.0.1:18000/health >/dev/null && break || sleep 3
+          done
+          curl --fail --silent -X POST http://127.0.0.1:18000/api/schedules \
+            -H 'Content-Type: application/json' \
+            -d '{"artist":"HW6 rollback","title":"Persistent evidence","date":"2026-12-24","time":"20:00","category":"comeback","confirmed":true}'
+          docker rm -f "$CONTAINER"
+          docker rename "$PREVIOUS" "$CONTAINER"
+          docker start "$CONTAINER"
+          for attempt in {1..20}; do
+            curl --fail --silent http://127.0.0.1:18000/health >/dev/null && break || sleep 3
+          done
+          health=$(curl --fail --silent http://127.0.0.1:18000/health)
+          echo "$health"
+          echo "$health" | grep -F '"status":"ok"'
+          echo "$health" | grep -F '"database":"ok"'
+          schedules=$(curl --fail --silent http://127.0.0.1:18000/api/schedules)
+          echo "$schedules"
+          echo "$schedules" | grep -F 'HW6 rollback'
+
+      - name: Cleanup isolated verification resources
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          docker rm -f "$CONTAINER" "$PREVIOUS" >/dev/null 2>&1 || true
+          docker volume rm "$VOLUME" >/dev/null 2>&1 || true
+
+  deploy:
+    needs: build
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.production_deploy == true }}
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Deploy and verify health/version
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_RUNTIME_ENV_B64: ${{ secrets.DEPLOY_RUNTIME_ENV_B64 }}
+          FACTCHAT_API_KEY: ${{ secrets.FACTCHAT_API_KEY }}
+        run: |
+          set -euo pipefail
+          trap 'rm -f deploy_key' EXIT
+          printf '%s\n' "$DEPLOY_SSH_KEY" > deploy_key
+          chmod 600 deploy_key
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/kpop_known_hosts
+          SSH_OPTS="-i deploy_key -o UserKnownHostsFile=$HOME/.ssh/kpop_known_hosts -o StrictHostKeyChecking=yes"
+          echo "$DEPLOY_RUNTIME_ENV_B64" | ssh $SSH_OPTS "$DEPLOY_USER@$DEPLOY_HOST" 'base64 -d > /etc/kpop-schedule-hub/runtime.env'
+          printf 'FACTCHAT_API_KEY=%s\n' "$FACTCHAT_API_KEY" | ssh $SSH_OPTS "$DEPLOY_USER@$DEPLOY_HOST" 'cat >> /etc/kpop-schedule-hub/runtime.env'
+          ssh $SSH_OPTS "$DEPLOY_USER@$DEPLOY_HOST" 'for required in FACTCHAT_API_KEY FACTCHAT_BASE_URL FACTCHAT_MODEL KPOP_REQUIRE_AUTH KPOP_API_AUTH_TOKEN GITHUB_PAGES_ORIGIN; do grep -q "^$required=" /etc/kpop-schedule-hub/runtime.env; done'
+          ssh $SSH_OPTS "$DEPLOY_USER@$DEPLOY_HOST" "docker pull $IMAGE; docker stop kpop-schedule-hub || true; docker rename kpop-schedule-hub kpop-schedule-hub-previous || true; docker run -d --name kpop-schedule-hub --restart unless-stopped -p 127.0.0.1:8000:8000 -v kpop-schedule-data:/data --env-file /etc/kpop-schedule-hub/runtime.env -e GIT_COMMIT_SHA=${{ github.sha }} $IMAGE"
+          for attempt in {1..20}; do curl --fail --silent "https://$DEPLOY_HOST/health" && break || sleep 3; done
+          curl --fail --silent "https://$DEPLOY_HOST/health" | grep -F '"version":"${{ github.sha }}"'
+          curl --fail --silent "https://$DEPLOY_HOST/health" | grep -F '"database":"ok"'
+          curl --fail --silent "https://$DEPLOY_HOST/health"
+
+      - name: Rollback deployment to previous working container
+        if: failure()
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          trap 'rm -f deploy_key' EXIT
+          printf '%s\n' "$DEPLOY_SSH_KEY" > deploy_key
+          chmod 600 deploy_key
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/kpop_known_hosts
+          SSH_OPTS="-i deploy_key -o UserKnownHostsFile=$HOME/.ssh/kpop_known_hosts -o StrictHostKeyChecking=yes"
+          ssh $SSH_OPTS "$DEPLOY_USER@$DEPLOY_HOST" 'docker rm -f kpop-schedule-hub || true; docker rename kpop-schedule-hub-previous kpop-schedule-hub; docker start kpop-schedule-hub; health=$(curl --fail --silent http://127.0.0.1:8000/health); echo "$health"; echo "$health" | grep -F '"database":"ok"'; test -n "$(echo "$health" | sed -n "s/.*\"version\":\"\\([^\"]*\\)\".*/\\1/p")"'
+          echo "Rollback completed; preserving kpop-schedule-data volume."
+          exit 1

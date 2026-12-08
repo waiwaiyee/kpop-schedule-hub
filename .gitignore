@@ -21,9 +21,31 @@ coverage/
 .env.*
 !.env.example
 *.local
+*.secret
+*.secrets
+secrets/
 
 # Logs and temporary files
 *.log
 *.tmp
 temp/
 tmp/
+
+# Python caches and test artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Local SQLite data
+*.db
+*.sqlite
+*.sqlite3
+data/
+
+# Local backups and machine-specific copies
+*-local-backup.*
+*.bak

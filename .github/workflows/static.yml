@@ -31,13 +31,28 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run regression tests
+        run: |
+          python -m pip install -r requirements.txt pytest
+          pytest -q
+      - name: Stage public frontend artifact
+        shell: bash
+        run: |
+          rm -rf site-dist
+          mkdir -p site-dist/upload
+          cp index.html app.js styles.css site-dist/
+          cp upload/index.html upload/app.js upload/styles.css site-dist/upload/
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
           # Upload entire repository
-          path: '.'
+          path: 'site-dist'
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
