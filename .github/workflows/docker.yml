@@ -39,16 +39,25 @@ jobs:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_RUNTIME_ENV_B64: ${{ secrets.DEPLOY_RUNTIME_ENV_B64 }}
           IMAGE: kpop-schedule-hub:${{ github.sha }}
         run: |
+          set -euo pipefail
+          trap 'rm -f deploy_key' EXIT
           printf '%s\n' "$DEPLOY_SSH_KEY" > deploy_key
           chmod 600 deploy_key
-          docker save "$IMAGE" | ssh -i deploy_key -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST" 'docker load'
-          ssh -i deploy_key "$DEPLOY_USER@$DEPLOY_HOST" "docker stop kpop-schedule-hub || true; docker rename kpop-schedule-hub kpop-schedule-hub-previous || true; docker run -d --name kpop-schedule-hub --restart unless-stopped -p 8000:8000 -v kpop-schedule-data:/data -e FACTCHAT_API_KEY -e FACTCHAT_BASE_URL -e FACTCHAT_MODEL -e GIT_COMMIT_SHA=${{ github.sha }} $IMAGE"
-          for attempt in {1..20}; do curl --fail --silent "http://$DEPLOY_HOST:8000/health" && break || sleep 3; done
-          curl --fail --silent "http://$DEPLOY_HOST:8000/health" | grep -F '"version":"${{ github.sha }}"'
-          curl --fail --silent "http://$DEPLOY_HOST:8000/health"
-          rm -f deploy_key
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/kpop_known_hosts
+          SSH_OPTS="-i deploy_key -o UserKnownHostsFile=$HOME/.ssh/kpop_known_hosts -o StrictHostKeyChecking=yes"
+          echo "$DEPLOY_RUNTIME_ENV_B64" | ssh $SSH_OPTS "$DEPLOY_USER@$DEPLOY_HOST" 'base64 -d > /etc/kpop-schedule-hub/runtime.env'
+          ssh $SSH_OPTS "$DEPLOY_USER@$DEPLOY_HOST" 'for required in FACTCHAT_API_KEY FACTCHAT_BASE_URL FACTCHAT_MODEL KPOP_REQUIRE_AUTH KPOP_API_AUTH_TOKEN GITHUB_PAGES_ORIGIN; do grep -q "^$required=" /etc/kpop-schedule-hub/runtime.env; done'
+          docker save "$IMAGE" | ssh $SSH_OPTS "$DEPLOY_USER@$DEPLOY_HOST" 'docker load'
+          ssh $SSH_OPTS "$DEPLOY_USER@$DEPLOY_HOST" "docker stop kpop-schedule-hub || true; docker rename kpop-schedule-hub kpop-schedule-hub-previous || true; docker run -d --name kpop-schedule-hub --restart unless-stopped -p 127.0.0.1:8000:8000 -v kpop-schedule-data:/data --env-file /etc/kpop-schedule-hub/runtime.env -e GIT_COMMIT_SHA=${{ github.sha }} $IMAGE"
+          for attempt in {1..20}; do curl --fail --silent "https://$DEPLOY_HOST/health" && break || sleep 3; done
+          curl --fail --silent "https://$DEPLOY_HOST/health" | grep -F '"version":"${{ github.sha }}"'
+          curl --fail --silent "https://$DEPLOY_HOST/health" | grep -F '"database":"ok"'
+          curl --fail --silent "https://$DEPLOY_HOST/health"
 
       - name: Rollback deployment to previous working container
         if: failure()
@@ -56,10 +65,15 @@ jobs:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
         run: |
+          set -euo pipefail
+          trap 'rm -f deploy_key' EXIT
           printf '%s\n' "$DEPLOY_SSH_KEY" > deploy_key
           chmod 600 deploy_key
-          ssh -i deploy_key "$DEPLOY_USER@$DEPLOY_HOST" 'docker rm -f kpop-schedule-hub || true; docker rename kpop-schedule-hub-previous kpop-schedule-hub || true; docker start kpop-schedule-hub || true'
-          rm -f deploy_key
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/kpop_known_hosts
+          SSH_OPTS="-i deploy_key -o UserKnownHostsFile=$HOME/.ssh/kpop_known_hosts -o StrictHostKeyChecking=yes"
+          ssh $SSH_OPTS "$DEPLOY_USER@$DEPLOY_HOST" 'docker rm -f kpop-schedule-hub || true; docker rename kpop-schedule-hub-previous kpop-schedule-hub; docker start kpop-schedule-hub; health=$(curl --fail --silent http://127.0.0.1:8000/health); echo "$health"; echo "$health" | grep -F '"database":"ok"'; test -n "$(echo "$health" | sed -n "s/.*\"version\":\"\\([^\"]*\\)\".*/\\1/p")"'
           echo "Rollback completed; preserving kpop-schedule-data volume."
           exit 1

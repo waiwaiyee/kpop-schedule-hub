@@ -11,8 +11,11 @@ STATIC_WORKFLOW = (ROOT / ".github" / "workflows" / "static.yml").read_text(enco
 def test_remote_deployment_provisions_runtime_secrets_without_logging_values():
     assert "FACTCHAT_API_KEY" in DOCKER_WORKFLOW
     assert "KPOP_API_AUTH_TOKEN" in DOCKER_WORKFLOW
-    assert "secrets." in DOCKER_WORKFLOW
-    assert "docker build" not in DOCKER_WORKFLOW.lower() or "FACTCHAT_API_KEY" not in DOCKER_WORKFLOW.split("docker build", 1)[1]
+    assert "DEPLOY_RUNTIME_ENV_B64: ${{ secrets.DEPLOY_RUNTIME_ENV_B64 }}" in DOCKER_WORKFLOW
+    assert "base64 -d" in DOCKER_WORKFLOW
+    assert "--env-file /etc/kpop-schedule-hub/runtime.env" in DOCKER_WORKFLOW
+    if "docker build" in DOCKER_WORKFLOW.lower():
+        assert "FACTCHAT_API_KEY" not in DOCKER_WORKFLOW.lower().split("docker build", 1)[1]
 
 
 def test_production_deployment_requires_https_reverse_proxy_and_private_api_port():

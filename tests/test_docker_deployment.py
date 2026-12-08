@@ -24,9 +24,9 @@ def test_docker_image_declares_runtime_configuration_and_sqlite_volume():
 
 def test_chatkhu_credentials_are_injected_only_at_runtime():
     assert "FACTCHAT_API_KEY" not in DOCKERFILE
-    assert "-e FACTCHAT_API_KEY" in DOCKER_WORKFLOW
-    assert "-e FACTCHAT_BASE_URL" in DOCKER_WORKFLOW
-    assert "-e FACTCHAT_MODEL" in DOCKER_WORKFLOW
+    assert "DEPLOY_RUNTIME_ENV_B64" in DOCKER_WORKFLOW
+    assert "base64 -d > /etc/kpop-schedule-hub/runtime.env" in DOCKER_WORKFLOW
+    assert "--env-file /etc/kpop-schedule-hub/runtime.env" in DOCKER_WORKFLOW
 
 
 def test_dockerignore_excludes_secrets_databases_and_local_artifacts():
