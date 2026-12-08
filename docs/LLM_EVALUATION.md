@@ -72,6 +72,27 @@ The following results were recovered from a previous verification session. They 
 
 Fresh verification of the latest hardened Dockerfile remains unrecorded. The previous persistence evidence is retained and was not repeated.
 
+The runner-based verification path is documented separately as temporary CI execution; it is not a substitute for persistent production hosting.
+
+## Verified GitHub and Pull Request evidence
+
+The following repository and CI results were verified from GitHub screenshots and are recorded as external evidence:
+
+| Field | Verified value |
+| --- | --- |
+| Repository | `waiwaiyee/kpop-schedule-hub` |
+| Pull Request | #1 — `HW6: AI-powered K-pop Schedule Hub` |
+| Pull Request status | Open |
+| Base branch | `main` |
+| Feature branch | `feature/hw6-ai-schedule` |
+| Total commits | 39 |
+| Changed files | 52 |
+| Latest verified commit | `edafd95` |
+| Pull Request CI #7 | Successful, 23 seconds |
+| Pull Request CI #8 | Successful, 26 seconds |
+
+Separate TDD test and implementation commits are preserved.
+
 ## Secure procedure
 
 1. Use an authorized secret-management process. Do not paste the key into chat, source files, screenshots, shell history, or committed files.

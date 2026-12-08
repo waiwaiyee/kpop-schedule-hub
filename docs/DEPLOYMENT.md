@@ -13,3 +13,9 @@ The runtime environment file is written only to the deployment host and passed w
 GitHub Pages receives only the staged root frontend files. It cannot contain the shared backend token or ChatKHU key. Browser access from Pages therefore requires an authenticated gateway/session mechanism; a shared bearer token must never be embedded in public JavaScript.
 
 Rollback restores the previous container and the existing `kpop-schedule-data` volume. The workflow verifies the restored health response and version, then exits nonzero so the failed deployment remains visible.
+
+## Runner-based HW6 verification
+
+The `verify-container` job is the assignment-aligned deployment verification path. It runs after the test-gated Docker Hub build, starts the immutable SHA image on the GitHub-hosted runner, verifies `/health`, database status, and the exact commit SHA, then performs an isolated rollback while checking restored persistent data. This runner deployment is temporary and is not persistent production hosting.
+
+The SSH `deploy` job remains available as an optional production path and can be enabled only through manual workflow dispatch with `production_deploy=true`. It still requires the separate SSH/server secrets listed above.
