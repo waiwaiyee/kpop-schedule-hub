@@ -60,7 +60,6 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     env:
-      IMAGE: ${{ env.IMAGE }}
       VERSION: ${{ github.sha }}
       CONTAINER: kpop-schedule-hub-hw6-eval
       PREVIOUS: kpop-schedule-hub-hw6-previous
@@ -131,7 +130,6 @@ jobs:
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
           DEPLOY_RUNTIME_ENV_B64: ${{ secrets.DEPLOY_RUNTIME_ENV_B64 }}
           FACTCHAT_API_KEY: ${{ secrets.FACTCHAT_API_KEY }}
-          IMAGE: ${{ env.IMAGE }}
         run: |
           set -euo pipefail
           trap 'rm -f deploy_key' EXIT
