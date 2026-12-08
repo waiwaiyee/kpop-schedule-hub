@@ -1,0 +1,60 @@
+from pathlib import Path
+
+
+ROOT = Path(__file__).parents[1]
+DOCKERFILE = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+DOCKER_WORKFLOW = (ROOT / ".github" / "workflows" / "docker.yml").read_text(encoding="utf-8")
+STATIC_WORKFLOW = (ROOT / ".github" / "workflows" / "static.yml").read_text(encoding="utf-8")
+
+
+def test_docker_image_contains_fastapi_service_and_frontend():
+    assert "requirements.txt" in DOCKERFILE
+    assert "backend" in DOCKERFILE
+    assert "uvicorn" in DOCKERFILE
+    assert "index.html" in DOCKERFILE
+
+
+def test_docker_image_declares_runtime_configuration_and_sqlite_volume():
+    assert "FACTCHAT_API_KEY" in DOCKERFILE
+    assert "SCHEDULE_DB_PATH" in DOCKERFILE
+    assert "VOLUME" in DOCKERFILE
+    assert "healthcheck" in DOCKERFILE.lower()
+    assert "/health" in DOCKERFILE
+
+
+def test_dockerignore_excludes_secrets_databases_and_local_artifacts():
+    dockerignore = ROOT / ".dockerignore"
+    assert dockerignore.exists()
+    content = dockerignore.read_text(encoding="utf-8")
+    for pattern in (".env", "*.db", "*.sqlite*", "__pycache__", ".git"):
+        assert pattern in content
+
+
+def test_health_reports_explicit_commit_version_and_database_status(monkeypatch, tmp_path):
+    monkeypatch.setenv("GIT_COMMIT_SHA", "abc1234")
+    monkeypatch.setenv("SCHEDULE_DB_PATH", str(tmp_path / "schedules.sqlite3"))
+    from fastapi.testclient import TestClient
+    from backend.app.api.schedules import create_app
+
+    response = TestClient(create_app()).get("/health")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "ok",
+        "database": "ok",
+        "version": "abc1234",
+    }
+
+
+def test_docker_workflow_tests_builds_sha_tags_and_deploys_with_health_gate():
+    assert "pytest" in DOCKER_WORKFLOW
+    assert "GITHUB_SHA" in DOCKER_WORKFLOW
+    assert "health" in DOCKER_WORKFLOW.lower()
+    assert "deploy" in DOCKER_WORKFLOW.lower()
+    assert "rollback" in DOCKER_WORKFLOW.lower()
+    assert "latest" not in DOCKER_WORKFLOW
+
+
+def test_static_pages_workflow_remains_test_gated_and_static():
+    assert "pytest" in STATIC_WORKFLOW
+    assert "actions/deploy-pages" in STATIC_WORKFLOW
