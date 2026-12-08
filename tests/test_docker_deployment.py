@@ -62,6 +62,21 @@ def test_docker_workflow_tests_builds_sha_tags_and_deploys_with_health_gate():
     assert not re.search(r"(?m)(?:image|tags?|IMAGE)\s*[:=].*:latest\b", DOCKER_WORKFLOW)
 
 
+def test_production_pipeline_separates_test_build_deploy_with_needs_and_secret_isolation():
+    assert re.search(r"(?m)^  test:\s*$", DOCKER_WORKFLOW)
+    assert re.search(r"(?m)^  build:\s*$", DOCKER_WORKFLOW)
+    assert re.search(r"(?m)^  deploy:\s*$", DOCKER_WORKFLOW)
+    assert re.search(r"(?ms)^  build:.*?\n    needs: test", DOCKER_WORKFLOW)
+    assert re.search(r"(?ms)^  deploy:.*?\n    needs: build", DOCKER_WORKFLOW)
+    test_job = DOCKER_WORKFLOW.split("\n  build:", 1)[0]
+    build_job = DOCKER_WORKFLOW.split("\n  build:", 1)[1].split("\n  deploy:", 1)[0]
+    assert "FACTCHAT_API_KEY" not in test_job
+    assert "FACTCHAT_API_KEY" not in build_job
+    assert "docker push" not in test_job
+    assert "docker push" not in build_job
+    assert "FACTCHAT_API_KEY" in DOCKER_WORKFLOW.split("\n  deploy:", 1)[1]
+
+
 def test_static_pages_workflow_remains_test_gated_and_static():
     assert "pytest" in STATIC_WORKFLOW
     assert "actions/deploy-pages" in STATIC_WORKFLOW
